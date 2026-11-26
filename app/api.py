@@ -1,10 +1,13 @@
 import time
 import unicodedata
+import logging
+import uuid
 from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from psycopg.errors import QueryCanceled, UndefinedTable
@@ -33,6 +36,7 @@ TTL_DOMINIOS = 600
 _dominios = {"carregado_em": 0.0, "dados": {}}
 
 pool = ConnectionPool(config.DB_DSN, min_size=1, max_size=8, open=False, kwargs={"row_factory": dict_row})
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -172,12 +176,17 @@ def montar_resumo(linha):
 
 
 @app.get("/health")
-def health():
+def health(request: Request):
+    correlation_id = getattr(request.state, "request_id", None) or str(uuid.uuid4())
     try:
         with pool.connection() as conn:
             pronto = conn.execute("SELECT to_regclass('empresa') IS NOT NULL AS ok").fetchone()["ok"]
     except Exception as erro:
-        raise HTTPException(status_code=503, detail=f"banco indisponivel: {erro}")
+        logger.exception("Falha ao consultar disponibilidade do banco (correlation_id=%s)", correlation_id)
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "Servico temporariamente indisponivel", "correlation_id": correlation_id},
+        ) from erro
     return {"status": "ok" if pronto else "sem_dados", "base_carregada": bool(pronto)}
 
 
