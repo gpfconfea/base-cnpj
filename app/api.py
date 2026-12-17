@@ -759,6 +759,39 @@ def por_nomes(consulta: ConsultaNomes):
     return {"casa_por_fantasia": por_fantasia, "nomes": agrupar_candidatos(linhas)}
 
 
+def montar_consulta_matriz(cnpj):
+    """SELECT da matriz da raiz do CNPJ, ou None se o CNPJ nao tem 14 digitos.
+
+    A faixa BETWEEN usa a chave primaria: comparar so os oito primeiros
+    digitos varreria a tabela inteira. Quando a sede original foi baixada e
+    outra virou matriz, a raiz tem duas matrizes; a ativa vem primeiro.
+    """
+    limpo = _limpar_cnpj(cnpj)
+    if not limpo:
+        return None
+    raiz = limpo[:8]
+    sql = (
+        f"SELECT {', '.join(CAMPOS_RESUMO)} FROM empresa "
+        "WHERE cnpj BETWEEN %(de)s AND %(ate)s AND matriz_filial = 'Matriz' "
+        "ORDER BY (situacao_cadastral = 'Ativa') DESC, data_situacao_cadastral DESC NULLS LAST, cnpj "
+        "LIMIT 1"
+    )
+    return sql, {"de": f"{raiz}000000", "ate": f"{raiz}999999"}
+
+
+@app.get("/matriz/{cnpj}")
+def matriz(cnpj: str):
+    """Matriz da empresa a que o CNPJ pertence, mesmo que ele seja de filial."""
+    consulta = montar_consulta_matriz(cnpj)
+    if not consulta:
+        raise HTTPException(status_code=400, detail="CNPJ deve ter 14 digitos")
+    with pool.connection() as conn:
+        linha = conn.execute(*consulta).fetchone()
+    if not linha:
+        raise HTTPException(status_code=404, detail="matriz nao encontrada")
+    return montar_resumo(linha)
+
+
 @app.get("/{cnpj}")
 def por_cnpj(cnpj: str):
     limpo = _limpar_cnpj(cnpj)
