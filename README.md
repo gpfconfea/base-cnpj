@@ -114,6 +114,7 @@ O histórico de cargas fica na tabela `carga` e em `GET /carga`.
 | `GET /health` | disponibilidade e se já existe base carregada |
 | `GET /carga` | as dez últimas cargas, com contagem e status |
 | `GET /{cnpj}` | dados de uma empresa |
+| `GET /matriz/{cnpj}` | matriz da empresa a que o CNPJ pertence |
 | `GET /cnae/{codigo}` | empresas com o CNAE informado |
 | `POST /busca` | os mesmos filtros de `/cnae/{codigo}`, em JSON, mais uma lista de CNPJs a excluir |
 | `GET /cnaes` | códigos CNAE com descrição, por início do código ou trecho do texto |
@@ -134,6 +135,17 @@ pública troca a URL base e não mexe em mais nada.
 ```bash
 curl http://localhost:8006/99017782000139
 ```
+
+### `GET /matriz/{cnpj}`
+
+```bash
+curl http://localhost:8006/matriz/17194077000657
+```
+
+Recebe o CNPJ de qualquer estabelecimento e devolve a matriz da mesma raiz (os oito primeiros
+dígitos), no formato enxuto de `GET /cnae/{codigo}`. A matriz costuma ser o `0001`, mas não sempre:
+quando a sede original é baixada, outro estabelecimento pode virar matriz. Se a raiz tiver mais de
+uma matriz, vem a ativa. `400` para CNPJ sem 14 dígitos, `404` se a raiz não tem matriz na base.
 
 ### `GET /cnae/{codigo}`
 
